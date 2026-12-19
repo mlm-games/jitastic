@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use frontend::{BrainfuckFrontend, Context, TAPE_SIZE};
 use jitastic::jit_gir::{MemoryRegion, SlotSet};
-use jitastic::jit_rt::{DataMemory, Direct, Fastmem, MemoryAccess, MemoryAccessCallbacks};
+use jitastic::jit_rt::{DataMemory, Direct, Fastmem, MemoryAccess, MemoryAccessCallbacks, MemoryAccessResult};
 use jitastic::{Config, Jit};
 
 const HALF_TAPE_SIZE: usize = TAPE_SIZE as usize / 2;
@@ -53,14 +53,15 @@ const DEFAULT_PROGRAM: &[u8] = b"
 ]<+.
 ";
 
-unsafe extern "C" fn read_tape(tape: *mut u8, address: u64, _size: u32) -> u64 {
+unsafe extern "C" fn read_tape(tape: *mut u8, address: u64, _size: u32) -> MemoryAccessResult {
     let tape = unsafe { &mut *tape.cast::<Tape>() };
-    u64::from(tape.read(address as usize))
+    MemoryAccessResult { value: u64::from(tape.read(address as usize)), fault: 0 }
 }
 
-unsafe extern "C" fn write_tape(tape: *mut u8, address: u64, _size: u32, value: u64) {
+unsafe extern "C" fn write_tape(tape: *mut u8, address: u64, _size: u32, value: u64) -> u32 {
     let tape = unsafe { &mut *tape.cast::<Tape>() };
     tape.write(address as usize, value as u8);
+    0
 }
 
 fn main() {

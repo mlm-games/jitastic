@@ -315,10 +315,15 @@ typedef struct jit_config {
   struct jit_optimizations optimizations;
 } jit_config;
 
+typedef struct MemoryAccessResult {
+  uint64_t value;
+  uint32_t fault;
+} MemoryAccessResult;
+
 typedef struct jit_callbacks {
   uint8_t *user_context;
-  uint64_t (*read)(uint8_t*, uint64_t, uint32_t);
-  void (*write)(uint8_t*, uint64_t, uint32_t, uint64_t);
+  struct MemoryAccessResult (*read)(uint8_t*, uint64_t, uint32_t);
+  uint32_t (*write)(uint8_t*, uint64_t, uint32_t, uint64_t);
 } jit_callbacks;
 
 typedef struct jit_data_memory {

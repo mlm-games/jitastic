@@ -20,11 +20,19 @@ pub struct MemoryAccessCallbacks {
     /// Passed unchanged as the first argument of both callbacks.
     pub user_context: *mut u8,
     /// Called with the user context, the guest address and the access size in bytes. Returns the
-    /// loaded value in its low bits.
-    pub read: unsafe extern "C" fn(*mut u8, u64, u32) -> u64,
+    /// loaded value in its low bits and a nonzero fault flag when the access cannot complete.
+    pub read: unsafe extern "C" fn(*mut u8, u64, u32) -> MemoryAccessResult,
     /// Called with the user context, the guest address, the access size in bytes and the value to
-    /// store in its low bits.
-    pub write: unsafe extern "C" fn(*mut u8, u64, u32, u64),
+    /// store in its low bits. Returns a nonzero fault flag when the access cannot complete.
+    pub write: unsafe extern "C" fn(*mut u8, u64, u32, u64) -> u32,
+}
+
+/// Outcome of a callback memory access.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct MemoryAccessResult {
+    pub value: u64,
+    pub fault: u32,
 }
 
 /// A host buffer that holds the guest address space.

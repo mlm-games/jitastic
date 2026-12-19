@@ -3,7 +3,7 @@ use std::{ptr, slice};
 
 use jitastic::jit_gir::{CodeDependency, GuestMem, MemoryRegion};
 use jitastic::jit_rt::{
-    DataMemory, Direct, Fastmem, MemoryAccess, MemoryAccessCallbacks, PageTable,
+    DataMemory, Direct, Fastmem, MemoryAccess, MemoryAccessCallbacks, MemoryAccessResult, PageTable,
 };
 
 use crate::types::raw_slice;
@@ -12,8 +12,8 @@ use crate::types::raw_slice;
 #[derive(Clone, Copy, Debug)]
 pub struct RawCallbacks {
     pub user_context: *mut u8,
-    pub read: Option<unsafe extern "C" fn(*mut u8, u64, u32) -> u64>,
-    pub write: Option<unsafe extern "C" fn(*mut u8, u64, u32, u64)>,
+    pub read: Option<unsafe extern "C" fn(*mut u8, u64, u32) -> MemoryAccessResult>,
+    pub write: Option<unsafe extern "C" fn(*mut u8, u64, u32, u64) -> u32>,
 }
 
 impl From<RawCallbacks> for MemoryAccessCallbacks {

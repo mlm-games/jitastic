@@ -1017,7 +1017,7 @@ impl Assembler<'_, '_> {
         Ok(())
     }
 
-    fn call_memory(&mut self, size: u32, callback: usize) -> Result<(), AssemblyError> {
+    fn call_memory(&mut self, size: u32, callback: usize, read: bool) -> Result<(), AssemblyError> {
         if !matches!(size, 1 | 2 | 4 | 8) {
             return Err(AssemblyError::InvalidSize(Operation::MemoryAccess));
         }
@@ -1033,6 +1033,11 @@ impl Assembler<'_, '_> {
             ; ldr X(SCRATCH), [X(memory), #callback as u32]
             ; blr X(SCRATCH)
         );
+
+        let fault = if read { 1 } else { 0 };
+        self.epilogue_used = true;
+        let epilogue = self.epilogue;
+        self.branch(Branch::Zero { register: fault, wide: read, nonzero: true }, epilogue);
 
         Ok(())
     }
@@ -1589,11 +1594,11 @@ impl Emitter<Instruction> for Assembler<'_, '_> {
             }
             Instruction::LoadMemory { size, .. } => {
                 let read = offset_of!(MemoryAccessCallbacks, read);
-                self.call_memory(size, read)?;
+                self.call_memory(size, read, true)?;
             }
             Instruction::StoreMemory { size, .. } => {
                 let write = offset_of!(MemoryAccessCallbacks, write);
-                self.call_memory(size, write)?;
+                self.call_memory(size, write, false)?;
             }
             Instruction::LoadDirect { size, .. } => {
                 self.direct_access(true, size, registers[0], registers[1])?

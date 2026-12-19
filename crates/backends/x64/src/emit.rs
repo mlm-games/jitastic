@@ -1151,7 +1151,7 @@ impl Assembler<'_, '_> {
         self.flush()
     }
 
-    fn call_memory(&mut self, size: u32, callback: usize) -> Result<(), Error> {
+    fn call_memory(&mut self, size: u32, callback: usize, read: bool) -> Result<(), Error> {
         if !matches!(size, 1 | 2 | 4 | 8) {
             return Err(Error(AssemblyError::InvalidSize(Operation::MemoryAccess)));
         }
@@ -1164,6 +1164,12 @@ impl Assembler<'_, '_> {
         self.code.mov(GPR64[first], qword_ptr(memory + user))?;
         self.code.mov(GPR32[third], size)?;
         self.code.call(qword_ptr(memory + callback as i32))?;
+        let fault = match read {
+            true => GPR64[2],
+            false => GPR64[0],
+        };
+        self.code.test(fault, fault)?;
+        self.jump_to_epilogue(Some(HostCondition::NotEqual))?;
 
         Ok(())
     }
@@ -1764,11 +1770,11 @@ impl Emitter<Instruction> for Assembler<'_, '_> {
             }
             Instruction::LoadMemory { size, .. } => {
                 let read = offset_of!(MemoryAccessCallbacks, read);
-                self.call_memory(size, read)?;
+                self.call_memory(size, read, true)?;
             }
             Instruction::StoreMemory { size, .. } => {
                 let write = offset_of!(MemoryAccessCallbacks, write);
-                self.call_memory(size, write)?;
+                self.call_memory(size, write, false)?;
             }
             Instruction::LoadBigEndian { size, .. } | Instruction::StoreBigEndian { size, .. } => {
                 let address = self.memory() + GPR64[register(0)];

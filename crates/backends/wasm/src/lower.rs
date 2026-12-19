@@ -687,15 +687,17 @@ impl Lowerer {
         size: u32,
         wide: bool,
     ) -> Result<(), LowerError> {
-        let signature = self
-            .signatures
-            .index(&[ValType::I32, ValType::I64, ValType::I32], &[ValType::I64]);
+        let signature = self.signatures.index(
+            &[ValType::I32, ValType::I64, ValType::I32],
+            &[ValType::I64, ValType::I32],
+        );
 
         sink.i32_const(callbacks.user_context as usize as i32);
         self.push_address(sink, function, address, true)?;
         sink.i32_const(size as i32);
         sink.i32_const(callbacks.read as usize as i32);
         sink.call_indirect(TABLE, signature);
+        sink.drop();
 
         if !wide {
             sink.i32_wrap_i64();
@@ -715,7 +717,7 @@ impl Lowerer {
     ) -> Result<(), LowerError> {
         let signature = self.signatures.index(
             &[ValType::I32, ValType::I64, ValType::I32, ValType::I64],
-            &[],
+            &[ValType::I32],
         );
 
         sink.i32_const(callbacks.user_context as usize as i32);
@@ -729,6 +731,7 @@ impl Lowerer {
 
         sink.i32_const(callbacks.write as usize as i32);
         sink.call_indirect(TABLE, signature);
+        sink.drop();
 
         Ok(())
     }

@@ -267,10 +267,15 @@ struct Config {
   static Config defaults() noexcept;
 };
 
+struct MemoryAccessResult {
+  uint64_t value;
+  uint32_t fault;
+};
+
 struct Callbacks {
   uint8_t *user_context;
-  uint64_t (*read)(uint8_t*, uint64_t, uint32_t);
-  void (*write)(uint8_t*, uint64_t, uint32_t, uint64_t);
+  MemoryAccessResult (*read)(uint8_t*, uint64_t, uint32_t);
+  uint32_t (*write)(uint8_t*, uint64_t, uint32_t, uint64_t);
 };
 
 struct DataMemory {
