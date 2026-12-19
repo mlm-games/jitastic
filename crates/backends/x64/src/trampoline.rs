@@ -1,4 +1,7 @@
+use std::mem::offset_of;
+
 use iced_x86::code_asm::*;
+use jit_backend::link::{EXIT, RunContext};
 use jit_backend::{AssemblyError, Operation, PatchKind, PinnedField, Trampoline};
 use jit_gir::Endian;
 use jit_mir::{PhysicalRegister, RegisterClass};
@@ -6,7 +9,7 @@ use jit_rt::MemoryAccessCallbacks;
 
 use crate::emit::{Error, GPR64, XMM};
 use crate::instruction::CallingConvention;
-use crate::link::{self, CONTEXT};
+use crate::link::{self, CONTEXT, RUN};
 
 const SAVED_REGISTERS: [AsmRegister64; 10] = [rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11, r15];
 const FLAGS_OFFSET: i32 = SAVED_REGISTERS.len() as i32 * 8;
@@ -74,20 +77,29 @@ pub(crate) fn generate(
     match trampoline.kind {
         PatchKind::Load { destination } => {
             let destination = register_location(destination)?;
+            let mut fault = code.create_label();
             code.test(rdx, rdx)?;
+            code.jne(fault)?;
             match destination {
                 Location::Register(register) => {
-                    code.mov(r10, qword_ptr(rsp))?;
-                    code.cmovne(rax, r10)?;
-                    code.add(rsp, 16)?;
                     code.mov(register, rax)?;
                 }
                 Location::Stack(offset) => {
-                    code.mov(r10, qword_ptr(r15 + offset))?;
-                    code.cmovne(rax, r10)?;
                     code.mov(qword_ptr(r15 + offset), rax)?;
                 }
             }
+
+            emit_trampoline_epilogue(&mut code, CONTEXT, fields)?;
+
+            code.set_label(&mut fault);
+            emit_trampoline_restore(&mut code)?;
+            // Drop the continuation address pushed by the fault redirect.
+            code.add(rsp, 8)?;
+            let run = GPR64[usize::from(RUN)];
+            code.mov(qword_ptr(run + offset_of!(RunContext, status) as i32), EXIT as i32)?;
+            code.jmp(qword_ptr(run + offset_of!(RunContext, exit) as i32))?;
+
+            return Ok(code.assemble(0)?);
         }
         PatchKind::Compare => {
             code.push(qword_ptr(r15 + FLAGS_OFFSET))?;
@@ -129,11 +141,7 @@ fn emit_trampoline_prologue(code: &mut CodeAssembler) -> Result<(), Error> {
     Ok(())
 }
 
-fn emit_trampoline_epilogue(
-    code: &mut CodeAssembler,
-    guest_context: u8,
-    fields: &[PinnedField],
-) -> Result<(), Error> {
+fn emit_trampoline_restore(code: &mut CodeAssembler) -> Result<(), Error> {
     for (index, register) in XMM.into_iter().enumerate() {
         let offset = -((index + 1) as i32 * 16);
         code.movdqu(register, xmmword_ptr(r15 + offset))?;
@@ -145,6 +153,16 @@ fn emit_trampoline_epilogue(
     }
 
     code.popfq()?;
+
+    Ok(())
+}
+
+fn emit_trampoline_epilogue(
+    code: &mut CodeAssembler,
+    guest_context: u8,
+    fields: &[PinnedField],
+) -> Result<(), Error> {
+    emit_trampoline_restore(code)?;
 
     for field in fields {
         link::load_field(code, guest_context, field)?;
