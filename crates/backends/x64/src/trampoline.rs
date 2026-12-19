@@ -55,7 +55,16 @@ pub(crate) fn generate(
             code.mov(r11, callbacks.write as usize as u64)?;
             code.call(r11)?;
         }
-        PatchKind::Load { .. } | PatchKind::Compare => {
+        PatchKind::Load { destination } => {
+            if let Location::Register(register) = register_location(destination)? {
+                code.sub(rsp, 16)?;
+                code.mov(qword_ptr(rsp), register)?;
+            }
+            code.mov(r11, callbacks.read as usize as u64)?;
+            code.call(r11)?;
+            convert_value_to_host_format(&mut code, trampoline.size, endian)?;
+        }
+        PatchKind::Compare => {
             code.mov(r11, callbacks.read as usize as u64)?;
             code.call(r11)?;
             convert_value_to_host_format(&mut code, trampoline.size, endian)?;
@@ -64,7 +73,21 @@ pub(crate) fn generate(
 
     match trampoline.kind {
         PatchKind::Load { destination } => {
-            store_register(&mut code, register_location(destination)?, rax)?;
+            let destination = register_location(destination)?;
+            code.test(rdx, rdx)?;
+            match destination {
+                Location::Register(register) => {
+                    code.mov(r10, qword_ptr(rsp))?;
+                    code.cmovne(rax, r10)?;
+                    code.add(rsp, 16)?;
+                    code.mov(register, rax)?;
+                }
+                Location::Stack(offset) => {
+                    code.mov(r10, qword_ptr(r15 + offset))?;
+                    code.cmovne(rax, r10)?;
+                    code.mov(qword_ptr(r15 + offset), rax)?;
+                }
+            }
         }
         PatchKind::Compare => {
             code.push(qword_ptr(r15 + FLAGS_OFFSET))?;
