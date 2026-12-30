@@ -25,6 +25,11 @@ pub struct MemoryAccessCallbacks {
     /// Called with the user context, the guest address, the access size in bytes and the value to
     /// store in its low bits. Returns a nonzero fault flag when the access cannot complete.
     pub write: unsafe extern "C" fn(*mut u8, u64, u32, u64) -> u32,
+    /// Writable, aligned scratch space that the wasm backend uses to receive the aggregate
+    /// returned by the read callback through the C ABI's indirect return pointer. Must point to
+    /// at least `size_of::<MemoryAccessResult>()` bytes for as long as the callbacks are in use.
+    /// Ignored on other targets.
+    pub scratch: *mut u8,
 }
 
 /// Outcome of a callback memory access.

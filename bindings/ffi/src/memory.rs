@@ -22,6 +22,7 @@ impl From<RawCallbacks> for MemoryAccessCallbacks {
             user_context: raw.user_context,
             read: raw.read.expect("memory read callback is null"),
             write: raw.write.expect("memory write callback is null"),
+            scratch: ptr::null_mut(),
         }
     }
 }

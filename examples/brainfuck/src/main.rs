@@ -96,6 +96,7 @@ fn main() {
                 user_context: ptr::from_mut(&mut *tape).cast(),
                 read: read_tape,
                 write: write_tape,
+                scratch: ptr::null_mut(),
             },
             page_table: None,
         }),

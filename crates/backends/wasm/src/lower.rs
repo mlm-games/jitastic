@@ -687,17 +687,26 @@ impl Lowerer {
         size: u32,
         wide: bool,
     ) -> Result<(), LowerError> {
+        if callbacks.scratch.is_null() {
+            return Err(self.error("memory read callback requires scratch space"));
+        }
+
+        // rustc returns the `MemoryAccessResult` aggregate through an indirect pointer on
+        // wasm32, so the callback takes the destination first and returns nothing.
         let signature = self.signatures.index(
-            &[ValType::I32, ValType::I64, ValType::I32],
-            &[ValType::I64, ValType::I32],
+            &[ValType::I32, ValType::I32, ValType::I64, ValType::I32],
+            &[],
         );
 
+        sink.i32_const(callbacks.scratch as usize as i32);
         sink.i32_const(callbacks.user_context as usize as i32);
         self.push_address(sink, function, address, true)?;
         sink.i32_const(size as i32);
         sink.i32_const(callbacks.read as usize as i32);
         sink.call_indirect(TABLE, signature);
-        sink.drop();
+
+        sink.i32_const(callbacks.scratch as usize as i32);
+        sink.i64_load(memory_argument(0));
 
         if !wide {
             sink.i32_wrap_i64();
